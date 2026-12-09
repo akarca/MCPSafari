@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+### Added
+- `--profile <id>` (and `MCP_SAFARI_PROFILE`) pins a server to one or more Safari profiles. Other profiles are refused during the handshake with `profile_not_served`, so several agents can each drive a profile of their own without seeing each other's tabs. `status` on a pinned server reports `profileFilter` and the `refusedProfiles` it turned away.
+
 ## [0.4.3] - 2026-11-29
 ### Security
 - `navigate` and `tabs_create` accept a `file:` URL only as `file:///` (or `file://localhost/`) followed by an absolute path, and send Safari the path they checked rather than the string they were given. A `file:` URL with no slashes was read as a path relative to the server's folder by the check and as an absolute path by Safari, so it could point Safari at MCPSafari's token. A hard link to the token is refused as the token itself.

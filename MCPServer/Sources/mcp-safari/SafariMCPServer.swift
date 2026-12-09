@@ -32,7 +32,8 @@ actor SafariMCPServer {
         logger: Logger,
         connectGraceTimeout: Duration = WebSocketBridge.defaultConnectGraceTimeout,
         discoveryWindow: Duration = WebSocketBridge.defaultDiscoveryWindow,
-        instance: InstanceIdentity = InstanceIdentity()
+        instance: InstanceIdentity = InstanceIdentity(),
+        allowedProfileIDs: Set<String>? = nil
     ) throws {
         self.logger = logger
         self.bridge = try WebSocketBridge(
@@ -41,7 +42,8 @@ actor SafariMCPServer {
             logger: logger,
             connectGraceTimeout: connectGraceTimeout,
             discoveryWindow: discoveryWindow,
-            instance: instance
+            instance: instance,
+            allowedProfileIDs: allowedProfileIDs
         )
         self.server = Server(
             name: "mcp-safari",

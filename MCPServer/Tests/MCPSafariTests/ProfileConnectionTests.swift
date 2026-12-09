@@ -17,6 +17,7 @@ struct ProfileConnectionTests {
     /// running Safari never reads them, and they are removed after.
     private func withStartedBridge(
         port: UInt16,
+        allowedProfileIDs: Set<String>? = nil,
         _ body: (WebSocketBridge, UInt16) async throws -> Void
     ) async throws {
         try FileManager.default.createDirectory(at: tokenRoot, withIntermediateDirectories: true)
@@ -30,7 +31,8 @@ struct ProfileConnectionTests {
             port: port,
             logger: Logger(label: "ProfileConnectionTests"),
             tokenRoot: tokenRoot,
-            handshakeDeadline: .seconds(30)
+            handshakeDeadline: .seconds(30),
+            allowedProfileIDs: allowedProfileIDs
         )
         await bridge.start()
         let boundPort = await bridge.port
@@ -151,6 +153,40 @@ struct ProfileConnectionTests {
     }
 
     // MARK: - Tests
+
+    @Test func aPinnedServerServesOnlyItsOwnProfile() async throws {
+        try await withStartedBridge(port: 0, allowedProfileIDs: ["AGENT-ONE-UUID"]) { bridge, port in
+            let token = await bridge.authToken
+            let other = makeTask(port: port)
+            let mine = makeTask(port: port)
+            defer { other.cancel(); mine.cancel() }
+
+            let refused = try await authenticate(port: port, token: token, profileId: "default", task: other)
+            #expect(refused["auth"] as? String == "error")
+            #expect(refused["error"] as? String == "profile_not_served")
+
+            // The id is matched whatever its case, as a pasted UUID may have changed.
+            let accepted = try await authenticate(port: port, token: token, profileId: "agent-one-uuid", task: mine)
+            #expect(accepted["auth"] as? String == "ok")
+
+            #expect(try await settledProfiles(bridge) == ["agent-one-uuid"])
+            let status = await bridge.status()
+            #expect(status.profileFilter == ["agent-one-uuid"])
+            #expect(status.refusedProfiles == ["default"])
+            // A call naming no tab goes to the pinned profile, the only one there is.
+            #expect(status.profiles.first?.selected == true)
+        }
+    }
+
+    @Test func anUnpinnedServerReportsNoFilter() async throws {
+        try await withStartedBridge(port: 0) { bridge, _ in
+            let status = await bridge.status()
+            #expect(status.profileFilter == nil)
+            #expect(status.refusedProfiles == nil)
+            let encoded = String(decoding: try JSONEncoder().encode(status), as: UTF8.self)
+            #expect(!encoded.contains("profileFilter"))
+        }
+    }
 
     @Test func ephemeralPortIsPublishedAndAuthenticates() async throws {
         try await withStartedBridge(port: 0) { bridge, port in

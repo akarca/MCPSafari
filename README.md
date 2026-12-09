@@ -13,6 +13,7 @@ Your agent starts with your existing logins, cookies, and history. Open a signed
 - Check what happened. Read console and network activity, and save screenshots to disk for review without filling the agent's context with image data.
 - Run DOM tasks in the background. Native typing, key presses, clicks, hover, and drag need Safari in front and Accessibility permission, and wait until you've stopped using the keyboard and mouse.
 - Run several agents at once. Each MCP client starts its own server, and they share your Safari: they take turns at the keyboard and pointer, and each can work in a window of its own.
+- Give each agent a Safari of its own. Pin each agent's server to a Safari profile with `--profile`, and it sees only that profile's windows, cookies and sign-ins. See [one Safari profile per agent](docs/setup.md#one-safari-profile-per-agent).
 - Use every Safari profile. Tabs are named by handles such as `p0t5`, which say which profile a tab is in, so an agent can work in another profile while you keep using yours.
 - Switch accounts on a site. `clear_cookies` removes one site's cookies in a profile, sign-in cookies included.
 - Read results as data. Every result carries structured content alongside its text, so an agent doesn't have to parse prose.

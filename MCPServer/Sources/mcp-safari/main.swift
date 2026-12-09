@@ -64,7 +64,7 @@ case .doctor(let port, let portCount, let json):
     print(output)
     exit(report.exitCode)
 
-case .serve(let port, let portCount, let logLevel, let name):
+case .serve(let port, let portCount, let logLevel, let name, let profiles):
     // Log to stderr so stdout is reserved for MCP stdio transport
     var logger = Logger(label: "mcp-safari") { label in
         StreamLogHandler.standardError(label: label)
@@ -75,7 +75,16 @@ case .serve(let port, let portCount, let logLevel, let name):
     logger.info("Starting Safari MCP server on WebSocket port \(port), trying up to \(lastPort)")
 
     let instance = InstanceIdentity(name: name, folder: InstanceIdentity.launchFolder())
-    let server = try SafariMCPServer(port: port, portCount: portCount, logger: logger, instance: instance)
+    if let profiles {
+        logger.notice("Serving only Safari profile(s): \(profiles.joined(separator: ", "))")
+    }
+    let server = try SafariMCPServer(
+        port: port,
+        portCount: portCount,
+        logger: logger,
+        instance: instance,
+        allowedProfileIDs: profiles.map(Set.init)
+    )
     let signalSources = installShutdownHandlers(for: server, logger: logger)
     try await server.start()
     // The sources are only referenced here, and Swift may release a value after its

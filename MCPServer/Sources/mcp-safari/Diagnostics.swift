@@ -6,7 +6,8 @@ enum CLICommand: Equatable {
         port: UInt16,
         portCount: UInt16 = WebSocketBridge.defaultPortCount,
         logLevel: Logger.Level,
-        name: String? = nil
+        name: String? = nil,
+        profiles: [String]? = nil
     )
     case doctor(port: UInt16, portCount: UInt16 = WebSocketBridge.defaultPortCount, json: Bool)
     case help
@@ -39,6 +40,7 @@ func parseCommand(
     var verbose = false
     var json = false
     var name: String?
+    var profiles: [String] = []
     var index = 0
 
     while index < options.count {
@@ -77,6 +79,10 @@ func parseCommand(
         case "--name" where !doctorMode:
             guard index + 1 < options.count else { throw CLIError(description: InstanceIdentity.nameUsage) }
             name = try InstanceIdentity.validatedName(options[index + 1])
+            index += 2
+        case "--profile" where !doctorMode:
+            guard index + 1 < options.count else { throw CLIError(description: profileUsage) }
+            profiles += try validatedProfileIDs(options[index + 1])
             index += 2
         case "--json" where doctorMode:
             json = true
@@ -133,7 +139,40 @@ func parseCommand(
     if name == nil, let text = environment[InstanceIdentity.nameEnvironmentVariable], !text.isEmpty {
         name = try InstanceIdentity.validatedName(text)
     }
-    return .serve(port: port, portCount: portCount, logLevel: resolved, name: name)
+
+    // The flag beats the environment, as for the name. Each server pinned to one
+    // profile is how several agents get a Safari each.
+    if profiles.isEmpty, let text = environment[profileEnvironmentVariable], !text.isEmpty {
+        profiles = try validatedProfileIDs(text)
+    }
+    var unique: [String] = []
+    for id in profiles where !unique.contains(where: { $0.lowercased() == id.lowercased() }) {
+        unique.append(id)
+    }
+    return .serve(
+        port: port,
+        portCount: portCount,
+        logLevel: resolved,
+        name: name,
+        profiles: unique.isEmpty ? nil : unique
+    )
+}
+
+let profileEnvironmentVariable = "MCP_SAFARI_PROFILE"
+let profileUsage = "--profile takes a Safari profile id as `status` reports it (\"default\" or a UUID); "
+    + "separate several with commas"
+
+/// Profile ids from a comma-separated list, each in the form the bridge stores them.
+/// Anything the handshake would rewrite is refused, since a server pinned to an id
+/// no profile can present would never connect, and the user would find out only
+/// when the agent saw no Safari.
+func validatedProfileIDs(_ text: String) throws -> [String] {
+    let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty }) else { throw CLIError(description: profileUsage) }
+    for part in parts where BridgeHandshake.normalizedProfileID(part) != part {
+        throw CLIError(description: "Not a Safari profile id: \(part). \(profileUsage)")
+    }
+    return parts
 }
 
 /// A whole number of ports from one through `WebSocketBridge.maxPortCount`, or nil.
@@ -163,6 +202,9 @@ let usageText = """
           --verbose         Shorthand for --log-level debug
           --name <name>     What MCPSafari's toolbar popup calls this server, up to 64 characters
                             (default: the last part of the folder the server was started in)
+          --profile <id>    Serve only this Safari profile (an id from `status`: "default" or a
+                            UUID); repeat or separate with commas for more. Other profiles are
+                            refused, so each agent can have a Safari profile of its own
       -h, --help            Show this help and exit
       -V, --version         Show the version and exit
 
@@ -176,6 +218,7 @@ let usageText = """
       MCP_SAFARI_LOG_LEVEL   Log level used when --log-level and --verbose are absent
       MCP_SAFARI_PORT_RANGE  Port count used when --port-range is absent
       MCP_SAFARI_NAME        Name used when --name is absent
+      MCP_SAFARI_PROFILE     Profile id(s), comma-separated, used when --profile is absent
       MCP_SAFARI_TOKEN_ROOT  Absolute path to write the token files under instead of
                              ~/Library/Application Support/MCPSafari. For tests: the Safari
                              extension reads only the standard location, so it cannot find a

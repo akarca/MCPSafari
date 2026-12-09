@@ -165,7 +165,7 @@ Naming a profile that is not connected fails with `profile_not_connected` rather
 
 ### Several agents at once
 
-Several MCP clients can drive Safari at the same time, each through its own server. Their calls don't wait for each other, except around native input: there is one keyboard and one pointer, so native input runs one call at a time across every server, and another server's `tabs_create`, `select_tab`, `close_tab` and `screenshot` wait until it's done. What the agents do share is Safari's windows: which window is in front, and which tab is showing in each one. To keep them out of each other's way:
+Several MCP clients can drive Safari at the same time, each through its own server. Their calls don't wait for each other, except around native input: there is one keyboard and one pointer, so native input runs one call at a time across every server, and another server's `tabs_create`, `select_tab`, `close_tab` and `screenshot` wait until it's done. What the agents do share is Safari's windows: which window is in front, and which tab is showing in each one. To keep them fully apart, give each agent a Safari profile of its own and pin its server there with `--profile` (see [One Safari profile per agent](setup.md#one-safari-profile-per-agent)). Within one profile, to keep them out of each other's way:
 
 - Have each agent pass `tabId`, or pin its tab with `select_tab`. A call that names no tab, from an agent with no pin, acts on the tab in front, which another agent may have just changed.
 - Keep each agent's tabs in a window of its own: `tabs_create` with `newWindow: true` opens one, the same size as the window in front and 40 points down and to the right of it, so a strip of each stays visible. Open it once, then add tabs to it with `tabs_create` and the `tabId` of a tab in it, or pin a tab there with `select_tab`, and new tabs join that window. With neither, a new tab opens in the window in front, which may be the user's. A window shows one tab at a time, so in a shared window one agent's `select_tab` hides the other's tab, and two screenshots at once make one fail with the retryable `tab_not_showing`. A `screenshot` brings its tab forward only for the capture and then puts back the tab that was showing, unless someone switched tabs meanwhile. A `select_tab` or `screenshot` waits while another agent's native input types, so it can't switch tabs under that text.
@@ -304,7 +304,7 @@ A `malformed_response` means Safari did answer and the answer could not be read,
 
 ### Safari profiles
 
-Every enabled profile is driven from the same server. `tabs_context` asks all of them and returns one merged listing, and each tool call goes to the profile its handle names.
+Every enabled profile is driven from the same server, unless the server was started with `--profile`, in which case it serves only the profiles named there and refuses the rest. `tabs_context` asks all of them and returns one merged listing, and each tool call goes to the profile its handle names.
 
 `status` lists the connected profiles: `handle` is the `p0` prefix their tabs carry, `id` is the opaque `SFExtensionProfileKey` UUID Safari assigns (`default` for the default profile), and one profile is marked `selected`, which is where a call naming no tab lands. Safari exposes no profile *name* to an extension and no way to ask which profile is frontmost, so the default is the default profile when it is connected, then the earliest to connect. `select_tab` moves it, and it falls through to the next profile if the pinned one goes away.
 

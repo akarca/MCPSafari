@@ -89,6 +89,11 @@ extension WebSocketBridge {
         let extensionVersion: String?
         let extensionProtocolVersion: Int?
         let profiles: [ProfileStatus]
+        /// The profile ids this server is pinned to by `--profile`, or nil when it
+        /// serves every profile.
+        var profileFilter: [String]? = nil
+        /// Profiles that authenticated and were refused by `profileFilter`.
+        var refusedProfiles: [String]? = nil
         let lastError: Failure?
 
         enum CodingKeys: String, CodingKey {
@@ -105,6 +110,8 @@ extension WebSocketBridge {
             case extensionVersion
             case extensionProtocolVersion
             case profiles
+            case profileFilter
+            case refusedProfiles
             case lastError
         }
 
@@ -139,6 +146,12 @@ extension WebSocketBridge {
                 try container.encodeNil(forKey: .extensionProtocolVersion)
             }
             try container.encode(profiles, forKey: .profiles)
+            // Only a pinned server says anything here, so an unpinned one reports
+            // exactly what it did before.
+            if let profileFilter {
+                try container.encode(profileFilter, forKey: .profileFilter)
+                try container.encode(refusedProfiles ?? [], forKey: .refusedProfiles)
+            }
             if let lastError {
                 try container.encode(lastError, forKey: .lastError)
             } else {

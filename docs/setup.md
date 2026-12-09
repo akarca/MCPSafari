@@ -145,6 +145,22 @@ Each MCP client starts its own server. A server takes `8089` if it is free and o
 
 The MCPSafari toolbar popup names each connection, so you can tell the sessions apart: by the name you gave its server with `--name` (or `MCP_SAFARI_NAME`), or else by the last part of the folder the server was started in, with that folder on a line below. Two sessions started in the same folder show the same name, so give one of them a `--name`. See [Several agents at once](tools.md#several-agents-at-once).
 
+### One Safari profile per agent
+
+Safari runs as one app per macOS user, so several agents can't each start a Safari of their own. A Safari profile is the closest thing: its own windows, cookies, sign-ins, history and website grants, and its own copy of the extension. Pin each agent's server to a profile with `--profile` (or `MCP_SAFARI_PROFILE`) and that server accepts only that profile; the others are refused during the handshake and stop dialling it after a few tries. Each agent then sees only its own profile's tabs in `tabs_context`, and a call that names no tab lands there.
+
+1. In Safari, create a profile per agent (Safari > Settings > Profiles > New Profile), open a window in each, and enable **MCPSafari Extension** for every profile in its Extensions settings. Website access is per profile, so grant the sites each agent needs in its own profile (**Always Allow on Every Website** is simplest for an agent's dedicated profile).
+2. Find the profile ids. Start one unpinned server (any agent with the plain `mcp-safari` config), call `status`, and read `profiles`: each has an `id` (a UUID, or `default`) and a `handle` such as `p1`. Call `tabs_context` and match a tab you recognize in each profile's window to its `p1t…` handle.
+3. Start each agent's server with its own id:
+
+   ```sh
+   claude mcp add --scope user mcp-safari -e MCP_SAFARI_NAME=agent-1 -e MCP_SAFARI_PROFILE=<uuid-1> -- mcp-safari
+   ```
+
+   A pinned server's `status` adds `profileFilter`, the ids it serves, and `refusedProfiles`, the ids it turned away, which is another way to read the ids of the profiles you didn't pin.
+
+Native input is still shared: there is one keyboard and pointer, so native typing and clicks from the agents take turns, and Safari has to be in front for them. DOM tools (`click`, `type_text`, `snapshot` and the rest without `native`) run in parallel across profiles. Keep every agent's window at least partly visible, as in [Several agents at once](tools.md#several-agents-at-once).
+
 ### Ports
 
 A server tries `8089` and then the ports after it, ten in all by default: `8089` and the next nine, up to `8098`. `--port` moves where it starts and `--port-range` changes how many ports it tries, from 1 to 64:
@@ -181,6 +197,7 @@ Every connected profile is drivable. `tabs_context` lists the tabs of all of the
 | `--log-level <level>` | `trace`, `debug`, `info`, `notice`, `warning`, `error`, or `critical` (default: `notice`) |
 | `--verbose` | Shorthand for `--log-level debug` |
 | `--name <name>` | What the MCPSafari toolbar popup calls this server, up to 64 characters with no control characters (default: the last part of the folder the server was started in). Also `MCP_SAFARI_NAME`. See [Multiple MCP clients](#multiple-mcp-clients) |
+| `--profile <id>` | Serve only this Safari profile, by the `id` `status` reports (`default` or a UUID, any case). Repeat it, or separate ids with commas, for several. Other profiles are refused. Also `MCP_SAFARI_PROFILE`. See [One Safari profile per agent](#one-safari-profile-per-agent) |
 | `--help` / `-h` | Print usage and exit |
 | `--version` / `-V` | Print the version and exit |
 

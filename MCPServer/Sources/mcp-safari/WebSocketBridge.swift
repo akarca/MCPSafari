@@ -117,6 +117,18 @@ actor WebSocketBridge {
     /// Who this server is, sent to each profile once it has authenticated, so the
     /// extension can name the connection in its popup.
     let instance: InstanceIdentity
+    /// The Safari profiles this server serves, or nil for every profile.
+    ///
+    /// Several agents can each run their own server, and every Safari profile
+    /// dials every server it finds. Pinning a server to one profile gives each
+    /// agent a browser of its own: its own windows, cookies and sign-ins, and a
+    /// `tabs_context` that lists only its profile. Kept lowercased, because the
+    /// ids are UUIDs and a user copying one may change its case.
+    let allowedProfileIDs: Set<String>?
+    /// Profiles that proved they hold the token and were turned away by
+    /// `allowedProfileIDs`, so `status` can name the id to put in another
+    /// server's `--profile`. Bounded like `profileOrder`.
+    private var refusedProfileIDs: [String] = []
     /// The MCP client behind the server, once it has introduced itself.
     private(set) var client: ClientIdentity?
 
@@ -319,6 +331,8 @@ actor WebSocketBridge {
             extensionVersion: reported?.version,
             extensionProtocolVersion: reported?.protocolVersion,
             profiles: profileStatuses(),
+            profileFilter: allowedProfileIDs?.sorted(),
+            refusedProfiles: allowedProfileIDs == nil ? nil : refusedProfileIDs,
             lastError: lastError
         )
     }
@@ -409,9 +423,11 @@ actor WebSocketBridge {
         connectGraceTimeout: Duration = .zero,
         discoveryWindow: Duration = .zero,
         instance: InstanceIdentity = InstanceIdentity(),
+        allowedProfileIDs: Set<String>? = nil,
         beforeTokenPublication: (@Sendable () async -> Void)? = nil
     ) throws {
         self.instance = instance
+        self.allowedProfileIDs = allowedProfileIDs.map { Set($0.map { $0.lowercased() }) }
         self.rebindDelay = rebindDelay
         self.beforeTokenPublication = beforeTokenPublication
         self.tokenRoot = tokenRoot
@@ -1374,8 +1390,31 @@ actor WebSocketBridge {
         removeAuthenticating(conn)
     }
 
+    /// Whether this server serves `profileID`.
+    func servesProfile(_ profileID: String) -> Bool {
+        guard let allowedProfileIDs else { return true }
+        return allowedProfileIDs.contains(profileID.lowercased())
+    }
+
     private func authenticate(_ conn: BridgeConnection, metadata: ExtensionMetadata) {
         let profileID = metadata.profileID
+
+        // Checked only after the profile proved it holds the token, so an
+        // unauthenticated peer learns nothing from the refusal. The extension
+        // treats any `auth: error` as a refusal and backs off until it gives up
+        // on this port, which is what keeps it from dialling here forever.
+        guard servesProfile(profileID) else {
+            if !refusedProfileIDs.contains(profileID), refusedProfileIDs.count < Self.maxProfiles {
+                refusedProfileIDs.append(profileID)
+            }
+            logger.info("Refusing Safari profile \(profileID): this server serves only \(allowedProfileIDs?.sorted() ?? [])")
+            removeAuthenticating(conn)
+            sendAuthResponse([
+                "auth": "error",
+                "error": "profile_not_served",
+            ], to: conn, closeAfterSending: true)
+            return
+        }
 
         // Replace only this profile's own connection, which is a genuine reconnect.
         // Evicting across profiles is what made two of them flap against each other.
